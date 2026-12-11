@@ -1,0 +1,113 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Objective function
+def objective_function(position):
+    x, y = position
+    return x**2 + y**2
+
+
+# PSO parameters
+num_particles = 30
+dimensions = 2
+iterations = 100
+
+w = 0.7       # Inertia weight
+c1 = 1.5      # Cognitive coefficient
+c2 = 1.5      # Social coefficient
+
+# Search space
+lower_bound = -10
+upper_bound = 10
+
+# Initialize particle positions and velocities
+positions = np.random.uniform(
+    lower_bound, upper_bound,
+    (num_particles, dimensions)
+)
+
+velocities = np.random.uniform(
+    -1, 1,
+    (num_particles, dimensions)
+)
+
+# Personal best
+pbest_positions = positions.copy()
+
+pbest_values = np.array([
+    objective_function(p)
+    for p in positions
+])
+
+# Global best
+gbest_index = np.argmin(pbest_values)
+
+gbest_position = pbest_positions[gbest_index].copy()
+gbest_value = pbest_values[gbest_index]
+
+# Store convergence history
+history = []
+
+# PSO main loop
+for iteration in range(iterations):
+
+    for i in range(num_particles):
+
+        # Generate random numbers
+        r1 = np.random.random(dimensions)
+        r2 = np.random.random(dimensions)
+
+        # Update velocity
+        velocities[i] = (
+            w * velocities[i]
+            + c1 * r1 * (pbest_positions[i] - positions[i])
+            + c2 * r2 * (gbest_position - positions[i])
+        )
+
+        # Update position
+        positions[i] += velocities[i]
+
+        # Keep particles within search space
+        positions[i] = np.clip(
+            positions[i],
+            lower_bound,
+            upper_bound
+        )
+
+        # Calculate fitness
+        fitness = objective_function(positions[i])
+
+        # Update personal best
+        if fitness < pbest_values[i]:
+            pbest_values[i] = fitness
+            pbest_positions[i] = positions[i].copy()
+
+    # Update global best
+    best_index = np.argmin(pbest_values)
+
+    if pbest_values[best_index] < gbest_value:
+        gbest_value = pbest_values[best_index]
+        gbest_position = pbest_positions[best_index].copy()
+
+    history.append(gbest_value)
+
+    print(
+        f"Iteration {iteration + 1}: "
+        f"Best Value = {gbest_value:.8f}"
+    )
+
+
+# Display final result
+print("\nOptimization Result")
+print("Best Position:", gbest_position)
+print("Minimum Function Value:", gbest_value)
+
+
+# Plot convergence graph
+plt.plot(history)
+plt.xlabel("Iterations")
+plt.ylabel("Best Fitness Value")
+plt.title("PSO Function Optimization")
+plt.grid()
+plt.show()
