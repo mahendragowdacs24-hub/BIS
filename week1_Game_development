@@ -1,0 +1,215 @@
+
+import pygame
+import random
+import math
+
+pygame.init()
+
+# Screen settings
+WIDTH = 800
+HEIGHT = 600
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Genetic Algorithm Car Game")
+
+clock = pygame.time.Clock()
+
+# Colors
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+GREEN = (0, 200, 0)
+RED = (255, 0, 0)
+BLUE = (0, 100, 255)
+
+# Game settings
+POPULATION_SIZE = 20
+GENES = 100
+MUTATION_RATE = 0.05
+
+START = (100, 500)
+FINISH = (700, 100)
+
+# Obstacles
+obstacles = [
+    pygame.Rect(200, 300, 300, 20),
+    pygame.Rect(400, 150, 20, 200),
+    pygame.Rect(550, 350, 200, 20)
+]
+
+# Individual car
+class Car:
+
+    def __init__(self, genes=None):
+        self.x = START[0]
+        self.y = START[1]
+
+        self.angle = 0
+        self.speed = 3
+
+        self.alive = True
+        self.reached = False
+        self.fitness = 0
+
+        if genes is None:
+            self.genes = [
+                random.uniform(-0.3, 0.3)
+                for _ in range(GENES)
+            ]
+        else:
+            self.genes = genes
+
+        self.step = 0
+
+    def move(self):
+
+        if not self.alive or self.reached:
+            return
+
+        if self.step >= GENES:
+            self.alive = False
+            return
+
+        # Apply genetic instruction
+        self.angle += self.genes[self.step]
+        self.step += 1
+
+        self.x += math.cos(self.angle) * self.speed
+        self.y -= math.sin(self.angle) * self.speed
+
+        # Check boundaries
+        if (self.x < 0 or self.x > WIDTH or
+                self.y < 0 or self.y > HEIGHT):
+            self.alive = False
+
+        # Check obstacles
+        car_rect = pygame.Rect(
+            int(self.x - 6),
+            int(self.y - 6),
+            12,
+            12
+        )
+
+        for obstacle in obstacles:
+            if car_rect.colliderect(obstacle):
+                self.alive = False
+
+        # Check finish
+        distance = math.dist(
+            (self.x, self.y), FINISH
+        )
+
+        if distance < 20:
+            self.reached = True
+            self.alive = False
+
+        self.fitness = 1 / (distance + 1)
+
+    def draw(self):
+        if self.alive:
+            pygame.draw.circle(
+                screen, BLUE,
+                (int(self.x), int(self.y)), 6
+            )
+
+# Genetic Algorithm
+def selection(population):
+
+    population.sort(
+        key=lambda car: car.fitness,
+        reverse=True
+    )
+
+    return population[:POPULATION_SIZE // 2]
+
+def crossover(parent1, parent2):
+
+    point = random.randint(0, GENES - 1)
+
+    child_genes = (
+        parent1.genes[:point] +
+        parent2.genes[point:]
+    )
+
+    return child_genes
+
+def mutation(genes):
+
+    for i in range(len(genes)):
+        if random.random() < MUTATION_RATE:
+            genes[i] = random.uniform(-0.3, 0.3)
+
+    return genes
+
+def next_generation(population):
+
+    parents = selection(population)
+
+    new_population = []
+
+    # Preserve best individual
+    best = parents[0]
+    new_population.append(Car(best.genes.copy()))
+
+    while len(new_population) < POPULATION_SIZE:
+
+        parent1, parent2 = random.sample(parents, 2)
+
+        child_genes = crossover(parent1, parent2)
+        child_genes = mutation(child_genes)
+
+        new_population.append(Car(child_genes))
+
+    return new_population
+
+# Initialize population
+population = [
+    Car() for _ in range(POPULATION_SIZE)
+]
+
+generation = 1
+running = True
+
+font = pygame.font.SysFont(None, 28)
+
+# Main game loop
+while running:
+
+    clock.tick(60)
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    screen.fill(WHITE)
+
+    # Draw track
+    for obstacle in obstacles:
+        pygame.draw.rect(screen, BLACK, obstacle)
+
+    pygame.draw.circle(screen, GREEN, START, 12)
+    pygame.draw.circle(screen, RED, FINISH, 15)
+
+    # Move and draw cars
+    for car in population:
+        car.move()
+        car.draw()
+
+    # Check whether all cars have stopped
+    if all(not car.alive for car in population):
+
+        if any(car.reached for car in population):
+            print("A car reached the finish line!")
+
+        population = next_generation(population)
+        generation += 1
+
+    # Display generation information
+    text = font.render(
+        f"Generation: {generation}",
+        True, BLACK
+    )
+
+    screen.blit(text, (20, 20))
+
+    pygame.display.update()
+
+pygame.quit()
