@@ -1,0 +1,202 @@
+
+import numpy as np
+import random
+import networkx as nx
+import matplotlib.pyplot as plt
+
+# Create telecommunication network
+graph = {
+    'A': {'B': 2, 'C': 4},
+    'B': {'A': 2, 'C': 1, 'D': 7},
+    'C': {'A': 4, 'B': 1, 'D': 3, 'E': 5},
+    'D': {'B': 7, 'C': 3, 'E': 2, 'F': 4},
+    'E': {'C': 5, 'D': 2, 'F': 1},
+    'F': {'D': 4, 'E': 1}
+}
+
+# ACO parameters
+num_ants = 20
+iterations = 100
+
+alpha = 1.0       # Pheromone importance
+beta = 2.0        # Distance importance
+evaporation = 0.5
+Q = 100           # Pheromone deposit constant
+
+source = 'A'
+destination = 'F'
+
+# Initialize pheromone values
+pheromone = {}
+
+for node in graph:
+    for neighbor in graph[node]:
+        pheromone[(node, neighbor)] = 1.0
+
+
+# Calculate total path cost
+def calculate_cost(path):
+
+    cost = 0
+
+    for i in range(len(path) - 1):
+        cost += graph[path[i]][path[i + 1]]
+
+    return cost
+
+
+# Construct a path using an ant
+def construct_path():
+
+    path = [source]
+    current = source
+
+    while current != destination:
+
+        # Find unvisited neighboring routers
+        neighbors = [
+            n for n in graph[current]
+            if n not in path
+        ]
+
+        if not neighbors:
+            return None
+
+        # Calculate probabilities
+        probabilities = []
+
+        for neighbor in neighbors:
+
+            tau = pheromone[(current, neighbor)]
+            eta = 1 / graph[current][neighbor]
+
+            probability = (
+                (tau ** alpha) *
+                (eta ** beta)
+            )
+
+            probabilities.append(probability)
+
+        # Normalize probabilities
+        total = sum(probabilities)
+
+        probabilities = [
+            p / total for p in probabilities
+        ]
+
+        # Select next router
+        next_node = random.choices(
+            neighbors,
+            weights=probabilities,
+            k=1
+        )[0]
+
+        path.append(next_node)
+        current = next_node
+
+    return path
+
+
+# Main ACO algorithm
+best_path = None
+best_cost = float('inf')
+
+for iteration in range(iterations):
+
+    all_paths = []
+
+    # Each ant searches for a route
+    for ant in range(num_ants):
+
+        path = construct_path()
+
+        if path is not None:
+
+            cost = calculate_cost(path)
+
+            all_paths.append((path, cost))
+
+            if cost < best_cost:
+                best_cost = cost
+                best_path = path.copy()
+
+    # Evaporate pheromones
+    for edge in pheromone:
+        pheromone[edge] *= (1 - evaporation)
+
+    # Deposit pheromones
+    for path, cost in all_paths:
+
+        deposit = Q / cost
+
+        for i in range(len(path) - 1):
+
+            edge = (path[i], path[i + 1])
+            reverse_edge = (path[i + 1], path[i])
+
+            pheromone[edge] += deposit
+            pheromone[reverse_edge] += deposit
+
+    print(
+        f"Iteration {iteration + 1}: "
+        f"Best Cost = {best_cost}"
+    )
+
+
+# Display final result
+print("\n----- OPTIMIZED NETWORK ROUTE -----")
+
+print("Source Router:", source)
+print("Destination Router:", destination)
+
+print("Best Route:", " -> ".join(best_path))
+
+print("Minimum Communication Cost:", best_cost)
+
+
+# Visualize network
+G = nx.Graph()
+
+for node in graph:
+    for neighbor, cost in graph[node].items():
+        G.add_edge(node, neighbor, weight=cost)
+
+pos = nx.spring_layout(G, seed=42)
+
+plt.figure(figsize=(9, 6))
+
+# Draw all network connections
+nx.draw_networkx_nodes(
+    G, pos, node_color='lightblue',
+    node_size=1200
+)
+
+nx.draw_networkx_labels(
+    G, pos, font_size=14
+)
+
+nx.draw_networkx_edges(
+    G, pos, edge_color='gray',
+    width=2
+)
+
+# Display edge costs
+edge_labels = nx.get_edge_attributes(G, 'weight')
+
+nx.draw_networkx_edge_labels(
+    G, pos, edge_labels=edge_labels
+)
+
+# Highlight optimized route
+best_edges = list(zip(best_path, best_path[1:]))
+
+nx.draw_networkx_edges(
+    G, pos,
+    edgelist=best_edges,
+    edge_color='red',
+    width=4
+)
+
+plt.title("Telecommunication Network using Ant Colony Optimization")
+plt.axis('off')
+plt.show()
