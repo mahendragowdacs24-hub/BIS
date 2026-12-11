@@ -1,0 +1,261 @@
+
+import random
+import numpy as np
+import matplotlib.pyplot as plt
+
+# --------------------------------
+# 1. Job Scheduling Data
+# --------------------------------
+
+jobs = [8, 4, 6, 3, 9, 5, 2, 7]
+
+num_machines = 3
+
+population_size = 20
+generations = 50
+mutation_rate = 0.1
+
+# --------------------------------
+# 2. Fitness Function
+# --------------------------------
+
+def schedule_jobs(chromosome):
+
+    machine_loads = [0] * num_machines
+
+    # Sort jobs according to chromosome priority
+    ordered_jobs = sorted(
+        enumerate(jobs),
+        key=lambda x: chromosome[x[0]],
+        reverse=True
+    )
+
+    schedule = []
+
+    for job_id, processing_time in ordered_jobs:
+
+        # Select machine with minimum load
+        machine = machine_loads.index(
+            min(machine_loads)
+        )
+
+        start_time = machine_loads[machine]
+
+        machine_loads[machine] += processing_time
+
+        schedule.append(
+            (job_id + 1, machine + 1,
+             start_time, machine_loads[machine])
+        )
+
+    makespan = max(machine_loads)
+
+    return makespan, schedule
+
+
+def fitness(chromosome):
+
+    makespan, _ = schedule_jobs(chromosome)
+
+    return 1 / (1 + makespan)
+
+
+# --------------------------------
+# 3. Initialize Population
+# --------------------------------
+
+def create_chromosome():
+
+    return [
+        random.uniform(0, 1)
+        for _ in jobs
+    ]
+
+
+population = [
+    create_chromosome()
+    for _ in range(population_size)
+]
+
+# --------------------------------
+# 4. Selection
+# --------------------------------
+
+def selection(population):
+
+    tournament = random.sample(
+        population, 3
+    )
+
+    return max(tournament, key=fitness)
+
+
+# --------------------------------
+# 5. Crossover
+# --------------------------------
+
+def crossover(parent1, parent2):
+
+    point = random.randint(1, len(jobs) - 1)
+
+    child = (
+        parent1[:point] +
+        parent2[point:]
+    )
+
+    return child
+
+
+# --------------------------------
+# 6. Mutation
+# --------------------------------
+
+def mutation(chromosome):
+
+    chromosome = chromosome.copy()
+
+    for i in range(len(chromosome)):
+
+        if random.random() < mutation_rate:
+
+            chromosome[i] = random.uniform(0, 1)
+
+    return chromosome
+
+
+# --------------------------------
+# 7. Gene Expression Optimization
+# --------------------------------
+
+best_fitness_history = []
+
+best_chromosome = None
+
+for generation in range(generations):
+
+    # Sort population by fitness
+    population.sort(
+        key=fitness,
+        reverse=True
+    )
+
+    # Store best solution
+    current_best = population[0]
+
+    if (
+        best_chromosome is None
+        or fitness(current_best) > fitness(best_chromosome)
+    ):
+        best_chromosome = current_best.copy()
+
+    best_makespan, _ = schedule_jobs(
+        best_chromosome
+    )
+
+    best_fitness_history.append(
+        fitness(best_chromosome)
+    )
+
+    print(
+        f"Generation {generation + 1}: "
+        f"Best Makespan = {best_makespan}"
+    )
+
+    # Elitism: preserve best chromosome
+    new_population = [
+        best_chromosome.copy()
+    ]
+
+    while len(new_population) < population_size:
+
+        parent1 = selection(population)
+        parent2 = selection(population)
+
+        child = crossover(parent1, parent2)
+
+        child = mutation(child)
+
+        new_population.append(child)
+
+    population = new_population
+
+
+# --------------------------------
+# 8. Final Optimized Schedule
+# --------------------------------
+
+best_makespan, best_schedule = schedule_jobs(
+    best_chromosome
+)
+
+print("\n----- OPTIMIZED JOB SCHEDULE -----")
+
+print("Job\tMachine\tStart\tEnd")
+
+for job, machine, start, end in best_schedule:
+
+    print(
+        f"{job}\t{machine}\t{start}\t{end}"
+    )
+
+print("\nMinimum Makespan:", best_makespan)
+
+
+# --------------------------------
+# 9. Convergence Graph
+# --------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    range(1, generations + 1),
+    best_fitness_history,
+    marker='o'
+)
+
+plt.xlabel("Generation")
+plt.ylabel("Fitness Value")
+
+plt.title(
+    "Job Scheduling Using Gene Expression Optimization"
+)
+
+plt.grid()
+plt.show()
+
+
+# --------------------------------
+# 10. Machine Schedule Visualization
+# --------------------------------
+
+fig, ax = plt.subplots(figsize=(9, 5))
+
+colors = plt.cm.tab10(
+    np.linspace(0, 1, len(jobs))
+)
+
+for job, machine, start, end in best_schedule:
+
+    ax.barh(
+        machine,
+        end - start,
+        left=start,
+        color=colors[job - 1],
+        edgecolor="black"
+    )
+
+    ax.text(
+        start + (end - start) / 2,
+        machine,
+        f"J{job}",
+        ha="center",
+        va="center"
+    )
+
+ax.set_xlabel("Time")
+ax.set_ylabel("Machine")
+ax.set_title("Optimized Job Scheduling")
+ax.set_yticks([1, 2, 3])
+
+ax.grid(axis="x")
+plt.show()
