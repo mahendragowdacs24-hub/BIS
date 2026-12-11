@@ -1,0 +1,159 @@
+
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+
+# City coordinates
+cities = np.array([
+    [10, 20],
+    [30, 40],
+    [50, 20],
+    [60, 60],
+    [20, 70],
+    [80, 30],
+    [90, 70],
+    [40, 90]
+])
+
+num_cities = len(cities)
+
+# Cuckoo Search parameters
+n = 25
+iterations = 200
+pa = 0.25
+
+# Calculate distance between two cities
+def distance(city1, city2):
+    return np.linalg.norm(
+        cities[city1] - cities[city2]
+    )
+
+
+# Calculate total tour distance
+def fitness(route):
+
+    total_distance = 0
+
+    for i in range(num_cities):
+        city1 = route[i]
+        city2 = route[(i + 1) % num_cities]
+
+        total_distance += distance(city1, city2)
+
+    return total_distance
+
+
+# Generate random nest (route)
+def create_nest():
+    return random.sample(
+        range(num_cities), num_cities
+    )
+
+
+# Swap two cities to generate a new route
+def generate_new_route(route):
+
+    new_route = route.copy()
+
+    i, j = random.sample(
+        range(num_cities), 2
+    )
+
+    new_route[i], new_route[j] = (
+        new_route[j], new_route[i]
+    )
+
+    return new_route
+
+
+# Initialize nests
+nests = [create_nest() for _ in range(n)]
+
+# Find initial best solution
+best_route = min(nests, key=fitness)
+best_distance = fitness(best_route)
+
+history = []
+
+# Cuckoo Search Algorithm
+for iteration in range(iterations):
+
+    for i in range(n):
+
+        # Generate a new solution
+        new_route = generate_new_route(nests[i])
+
+        new_distance = fitness(new_route)
+        old_distance = fitness(nests[i])
+
+        # Replace nest if new solution is better
+        if new_distance < old_distance:
+            nests[i] = new_route
+
+    # Abandon some nests and create new ones
+    for i in range(n):
+
+        if random.random() < pa:
+
+            nests[i] = create_nest()
+
+    # Update global best solution
+    current_best = min(nests, key=fitness)
+    current_distance = fitness(current_best)
+
+    if current_distance < best_distance:
+        best_route = current_best.copy()
+        best_distance = current_distance
+
+    history.append(best_distance)
+
+    print(
+        "Iteration:", iteration + 1,
+        "Best Distance:", round(best_distance, 2)
+    )
+
+
+# Display final result
+print("\n--- FINAL RESULT ---")
+
+print("Best Route:", best_route + [best_route[0]])
+print("Shortest Distance:", round(best_distance, 2))
+
+
+# Plot the best route
+route = best_route + [best_route[0]]
+
+route_coordinates = cities[route]
+
+plt.figure(figsize=(8, 6))
+
+plt.plot(
+    route_coordinates[:, 0],
+    route_coordinates[:, 1],
+    'o-', linewidth=2
+)
+
+for i, city in enumerate(cities):
+    plt.text(
+        city[0] + 1,
+        city[1] + 1,
+        str(i)
+    )
+
+plt.title("TSP using Cuckoo Search")
+plt.xlabel("X Coordinate")
+plt.ylabel("Y Coordinate")
+plt.grid()
+plt.show()
+
+
+# Plot convergence
+plt.figure(figsize=(8, 5))
+
+plt.plot(history)
+
+plt.title("Cuckoo Search Convergence")
+plt.xlabel("Iterations")
+plt.ylabel("Best Distance")
+plt.grid()
+plt.show()
