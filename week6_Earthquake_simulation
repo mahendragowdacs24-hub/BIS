@@ -1,0 +1,122 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
+from multiprocessing import Pool, cpu_count
+
+# Grid dimensions
+ROWS = 50
+COLS = 50
+
+# Earthquake parameters
+THRESHOLD = 0.1
+DECAY = 0.85
+ITERATIONS = 100
+
+# Initialize grid
+grid = np.zeros((ROWS, COLS))
+
+# Set earthquake epicenter
+grid[ROWS // 2, COLS // 2] = 10.0
+
+
+# Function to update one row
+def update_row(args):
+
+    row, grid = args
+
+    new_row = np.zeros(COLS)
+
+    for col in range(COLS):
+
+        current = grid[row, col]
+
+        # Check neighboring cells
+        neighbors = []
+
+        for dr in [-1, 0, 1]:
+            for dc in [-1, 0, 1]:
+
+                if dr == 0 and dc == 0:
+                    continue
+
+                r = row + dr
+                c = col + dc
+
+                if 0 <= r < ROWS and 0 <= c < COLS:
+                    neighbors.append(grid[r, c])
+
+        # Calculate neighboring energy
+        neighbor_energy = sum(neighbors)
+
+        # Update cell energy
+        if neighbor_energy > THRESHOLD:
+
+            new_row[col] = (
+                current * DECAY
+                + 0.15 * neighbor_energy
+            )
+
+        else:
+            new_row[col] = current * DECAY
+
+    return new_row
+
+
+# Parallel Cellular Automata
+def parallel_update(grid):
+
+    # Divide rows among processes
+    tasks = [
+        (row, grid)
+        for row in range(ROWS)
+    ]
+
+    with Pool(processes=cpu_count()) as pool:
+
+        updated_rows = pool.map(
+            update_row,
+            tasks
+        )
+
+    return np.array(updated_rows)
+
+
+# Visualization setup
+plt.ion()
+
+fig, ax = plt.subplots(figsize=(7, 6))
+
+image = ax.imshow(
+    grid,
+    cmap="hot",
+    interpolation="nearest",
+    vmin=0,
+    vmax=10
+)
+
+ax.set_title("Earthquake Simulation")
+ax.set_xlabel("X Coordinate")
+ax.set_ylabel("Y Coordinate")
+
+plt.colorbar(image, label="Seismic Energy")
+
+# Simulation loop
+if __name__ == "__main__":
+
+    for step in range(ITERATIONS):
+
+        grid = parallel_update(grid)
+
+        image.set_data(grid)
+
+        ax.set_title(
+            f"Earthquake Simulation - Step {step + 1}"
+        )
+
+        plt.pause(0.1)
+
+    plt.ioff()
+    plt.show()
+
+    print("Earthquake Simulation Completed")
