@@ -1,0 +1,290 @@
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.datasets import fetch_openml
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+
+# -----------------------------------
+# 1. Load Diabetes Dataset
+# -----------------------------------
+
+data = fetch_openml(
+    "diabetes",
+    version=1,
+    as_frame=True
+)
+
+df = data.frame.copy()
+
+# Separate features and target
+X = df.drop(columns=["class"]).apply(
+    pd.to_numeric, errors="coerce"
+)
+
+y = (df["class"] == "tested_positive").astype(int)
+
+# Replace invalid zero measurements with NaN
+invalid_zero_columns = [
+    "plas", "pres", "skin", "insu", "mass"
+]
+
+X[invalid_zero_columns] = X[
+    invalid_zero_columns
+].replace(0, np.nan)
+
+feature_names = X.columns.tolist()
+
+# Split data into training and testing
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+# -----------------------------------
+# 2. GWO Parameters
+# -----------------------------------
+
+num_wolves = 10
+max_iterations = 20
+
+num_features = X_train.shape[1]
+
+# Alpha, Beta and Delta wolves
+# are the three best solutions
+
+# -----------------------------------
+# 3. Fitness Function
+# -----------------------------------
+
+def fitness_function(position):
+
+    # Convert continuous positions into binary
+    selected = 1 / (1 + np.exp(-np.clip(position, -50, 50)))
+
+    selected_features = selected > 0.5
+
+    # Ensure at least one feature is selected
+    if np.sum(selected_features) == 0:
+        selected_features[np.argmax(selected)] = True
+
+    X_selected = X_train.iloc[
+        :, selected_features
+    ]
+
+    # Machine learning model
+    model = make_pipeline(
+        SimpleImputer(strategy="median"),
+        StandardScaler(),
+        LogisticRegression(max_iter=1000)
+    )
+
+    # Cross-validation accuracy
+    scores = cross_val_score(
+        model,
+        X_selected,
+        y_train,
+        cv=3,
+        scoring="accuracy"
+    )
+
+    accuracy = scores.mean()
+
+    # Penalize selecting too many features
+    feature_penalty = (
+        np.sum(selected_features) / num_features
+    )
+
+    fitness = (
+        1 - accuracy
+        + 0.01 * feature_penalty
+    )
+
+    return fitness
+
+
+# -----------------------------------
+# 4. Initialize Grey Wolves
+# -----------------------------------
+
+wolves = np.random.uniform(
+    0, 1,
+    (num_wolves, num_features)
+)
+
+alpha_position = np.zeros(num_features)
+beta_position = np.zeros(num_features)
+delta_position = np.zeros(num_features)
+
+alpha_score = float("inf")
+beta_score = float("inf")
+delta_score = float("inf")
+
+history = []
+
+# -----------------------------------
+# 5. Grey Wolf Optimization
+# -----------------------------------
+
+for iteration in range(max_iterations):
+
+    for i in range(num_wolves):
+
+        score = fitness_function(wolves[i])
+
+        # Update Alpha, Beta and Delta
+        if score < alpha_score:
+
+            delta_score = beta_score
+            delta_position = beta_position.copy()
+
+            beta_score = alpha_score
+            beta_position = alpha_position.copy()
+
+            alpha_score = score
+            alpha_position = wolves[i].copy()
+
+        elif score < beta_score:
+
+            delta_score = beta_score
+            delta_position = beta_position.copy()
+
+            beta_score = score
+            beta_position = wolves[i].copy()
+
+        elif score < delta_score:
+
+            delta_score = score
+            delta_position = wolves[i].copy()
+
+    # Decrease exploration parameter
+    a = 2 - 2 * iteration / max_iterations
+
+    # Update wolf positions
+    for i in range(num_wolves):
+
+        A1 = 2 * a * np.random.random(num_features) - a
+        C1 = 2 * np.random.random(num_features)
+
+        A2 = 2 * a * np.random.random(num_features) - a
+        C2 = 2 * np.random.random(num_features)
+
+        A3 = 2 * a * np.random.random(num_features) - a
+        C3 = 2 * np.random.random(num_features)
+
+        D_alpha = abs(
+            C1 * alpha_position - wolves[i]
+        )
+
+        D_beta = abs(
+            C2 * beta_position - wolves[i]
+        )
+
+        D_delta = abs(
+            C3 * delta_position - wolves[i]
+        )
+
+        X1 = alpha_position - A1 * D_alpha
+        X2 = beta_position - A2 * D_beta
+        X3 = delta_position - A3 * D_delta
+
+        wolves[i] = (X1 + X2 + X3) / 3
+
+    history.append(alpha_score)
+
+    print(
+        "Iteration:", iteration + 1,
+        "Best Fitness:", round(alpha_score, 4)
+    )
+
+
+# -----------------------------------
+# 6. Select Best Features
+# -----------------------------------
+
+probabilities = 1 / (
+    1 + np.exp(-np.clip(alpha_position, -50, 50))
+)
+
+selected_features = probabilities > 0.5
+
+# Ensure at least one feature
+if np.sum(selected_features) == 0:
+    selected_features[np.argmax(probabilities)] = True
+
+selected_names = np.array(feature_names)[
+    selected_features
+]
+
+print("\nSelected Features:")
+print(selected_names)
+
+# -----------------------------------
+# 7. Train Final Model
+# -----------------------------------
+
+X_train_selected = X_train.loc[
+    :, selected_names
+]
+
+X_test_selected = X_test.loc[
+    :, selected_names
+]
+
+model = make_pipeline(
+    SimpleImputer(strategy="median"),
+    StandardScaler(),
+    LogisticRegression(max_iter=1000)
+)
+
+model.fit(X_train_selected, y_train)
+
+# Predict test data
+y_pred = model.predict(X_test_selected)
+
+# -----------------------------------
+# 8. Evaluation
+# -----------------------------------
+
+accuracy = accuracy_score(y_test, y_pred)
+
+print("\n----- MEDICAL DIAGNOSIS RESULTS -----")
+
+print("Selected Features:", len(selected_names))
+print("Total Features:", num_features)
+
+print("Prediction Accuracy:",
+      round(accuracy * 100, 2), "%")
+
+print("\nClassification Report:")
+print(classification_report(y_test, y_pred))
+
+print("Confusion Matrix:")
+print(confusion_matrix(y_test, y_pred))
+
+# -----------------------------------
+# 9. Plot GWO Convergence
+# -----------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    range(1, max_iterations + 1),
+    history,
+    marker='o'
+)
+
+plt.xlabel("Iterations")
+plt.ylabel("Best Fitness Value")
+plt.title("Grey Wolf Optimization Convergence")
+
+plt.grid()
+plt.show()
